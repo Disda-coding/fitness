@@ -134,6 +134,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .reference-toggle { color: var(--primary); font-size: 11px; font-weight: 500; flex-shrink: 0; }
 .reference-toggle::after { content: '查看'; }
 .last-workout-reference[open] .reference-toggle::after { content: '收起'; }
+/* 动作块里的历史图标：同一个按钮负责展开与折叠，开合时给一层底色作反馈 */
+.reference-toggle-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; border-radius: 8px; transition: background-color .15s ease, color .15s ease; }
+.reference-toggle-btn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.reference-toggle-btn.is-open { color: var(--primary); background: color-mix(in srgb, currentColor 16%, transparent); }
 .reference-body { padding: 8px 12px 10px; border-top: 1px solid var(--line); }
 .reference-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .reference-overview-total { font-weight: 600; color: var(--timer-total); font-variant-numeric: tabular-nums; }

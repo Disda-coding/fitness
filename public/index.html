@@ -2836,7 +2836,7 @@
                             exerciseDiv.innerHTML = `
                                 <div class="flex items-center gap-2">
                                     <select aria-label="训练动作" class="exercise-select w-full bg-gray-900 rounded p-2 focus:outline-none focus:ring-2 focus:ring-blue-400" onchange="handleExerciseSelectChange(this); saveSessionToLocalStorage();"></select>
-                                    <button onclick="const select=this.previousElementSibling; if(select.value && select.value !== 'add_new') fetchAndShowLastWorkout(select, true);" class="text-blue-400 hover:text-blue-300 p-1" title="展开上次训练参考" aria-label="展开上次训练参考"><i class="fas fa-history"></i></button>
+                                    <button type="button" onclick="toggleLastWorkoutReference(this)" class="reference-toggle-btn text-blue-400 hover:text-blue-300 p-1" title="展开上次训练参考" aria-label="展开上次训练参考" aria-expanded="false"><i class="fas fa-history" aria-hidden="true"></i></button>
                                     <button onclick="removeExerciseBlock(this)" aria-label="移除动作" class="text-red-500 hover:text-red-400 p-1 text-2xl font-bold">×</button>
                                 </div>
                                 <div class="set-columns" aria-hidden="true"><span>组数</span><span>重量 <small>kg</small></span><span></span><span>次数</span><span></span></div><div class="sets-container mt-3 space-y-2"></div>
@@ -3091,6 +3091,49 @@
             return data;
         }
 
+        // 历史图标按钮：展开 / 折叠「上次训练」参考（同一个入口双向切换）
+        function toggleLastWorkoutReference(button) {
+            const block = button.closest('.exercise-block');
+            const select = block?.querySelector('.exercise-select');
+            if (!block || !select) return;
+            if (!select.value || select.value === 'add_new') return;
+
+            const reference = block.querySelector('.last-workout-reference');
+            if (reference?.open) {
+                // 用户主动折叠：先停掉待执行的自动收起，并标记为手动接管，
+                // 避免后台同步或自动收起逻辑随后又把它重新拉开。
+                reference.cancelAutoCollapse?.();
+                reference.dataset.manual = 'true';
+                reference.open = false;
+                syncReferenceToggle(reference);
+                return;
+            }
+            // 面板还没渲染（首次查询中）或已收起 → 展开
+            fetchAndShowLastWorkout(select, true);
+        }
+
+        // 让历史图标按钮的视觉与可访问性状态跟随参考面板的实际开合
+        function syncReferenceToggle(reference) {
+            if (!reference) return;
+            const button = reference.closest('.exercise-block')?.querySelector('.reference-toggle-btn');
+            if (!button) return;
+            const open = !!reference.open;
+            button.classList.toggle('is-open', open);
+            button.setAttribute('aria-expanded', String(open));
+            const label = open ? '折叠上次训练参考' : '展开上次训练参考';
+            button.title = label;
+            button.setAttribute('aria-label', label);
+        }
+
+        function resetReferenceToggle(block) {
+            const button = block?.querySelector('.reference-toggle-btn');
+            if (!button) return;
+            button.classList.remove('is-open');
+            button.setAttribute('aria-expanded', 'false');
+            button.title = '展开上次训练参考';
+            button.setAttribute('aria-label', '展开上次训练参考');
+        }
+
         function fetchAndShowLastWorkout(selectElement, expand = false) {
             if (suppressTooltip) return;
             const exerciseName = selectElement.value;
@@ -3106,6 +3149,7 @@
             if (reference && reference.dataset.exercise !== exerciseName) {
                 reference.cancelAutoCollapse?.();
                 reference.remove();
+                resetReferenceToggle(block);
             }
             if (!exerciseName || exerciseName === 'add_new') {
                 hideLastWorkoutReference(selectElement);
@@ -3124,6 +3168,7 @@
                         const emptyReference = block.querySelector('.last-workout-reference');
                         emptyReference?.cancelAutoCollapse?.();
                         emptyReference?.remove();
+                        resetReferenceToggle(block);
                     }
                 } catch (error) {
                     console.error('获取上次训练数据失败:', error);
@@ -3177,6 +3222,7 @@
                     reference.cancelAutoCollapse?.();
                     reference.dataset.manual = 'true';
                     reference.open = true;
+                    syncReferenceToggle(reference);
                     return;
                 }
                 // 后台同步不重置用户的收起状态，也不影响输入焦点；只补回丢失的收起调度。
@@ -3282,6 +3328,9 @@
             reference.append(body);
             // 正常文档流：参考放在动作选择器与组数输入之间，不覆盖输入框。
             block.querySelector('.set-columns').before(reference);
+            // 开合状态可能来自三条路径（点摘要、点历史图标、自动收起），统一由按钮反映
+            reference.addEventListener('toggle', () => syncReferenceToggle(reference));
+            syncReferenceToggle(reference);
             if (reference.open && !manual) scheduleReferenceCollapse(reference);
         }
 
@@ -3352,9 +3401,12 @@
             const request = lastWorkoutRequests.get(selectElement);
             if (request) clearTimeout(request.timer);
             lastWorkoutRequests.delete(selectElement);
-            const reference = selectElement.closest('.exercise-block')?.querySelector('.last-workout-reference');
+            const block = selectElement.closest('.exercise-block');
+            const reference = block?.querySelector('.last-workout-reference');
             reference?.cancelAutoCollapse?.();
             reference?.remove();
+            // 面板已被移除，历史图标按钮回到「展开」态
+            resetReferenceToggle(block);
         }
 
         // 删除动作块（同步草稿；全部删光则清除草稿，表示放弃本次未完成训练）
@@ -3393,7 +3445,7 @@
             exerciseDiv.innerHTML = `
                 <div class="flex items-center gap-2">
                     <select aria-label="训练动作" class="exercise-select w-full bg-gray-900 rounded p-2 focus:outline-none focus:ring-2 focus:ring-blue-400" onchange="handleExerciseSelectChange(this); saveSessionToLocalStorage();"></select>
-                    <button onclick="const select=this.previousElementSibling; if(select.value && select.value !== 'add_new') fetchAndShowLastWorkout(select, true);" class="text-blue-400 hover:text-blue-300 p-1" title="展开上次训练参考" aria-label="展开上次训练参考"><i class="fas fa-history"></i></button>
+                    <button type="button" onclick="toggleLastWorkoutReference(this)" class="reference-toggle-btn text-blue-400 hover:text-blue-300 p-1" title="展开上次训练参考" aria-label="展开上次训练参考" aria-expanded="false"><i class="fas fa-history" aria-hidden="true"></i></button>
                     <button onclick="this.parentElement.parentElement.remove(); saveSessionToLocalStorage();" aria-label="移除动作" class="text-red-500 hover:text-red-400 p-1 text-2xl font-bold">×</button>
                 </div>
                 <div class="set-columns" aria-hidden="true"><span>组数</span><span>重量 <small>kg</small></span><span></span><span>次数</span><span></span></div><div class="sets-container mt-3 space-y-2"></div>
